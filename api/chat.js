@@ -94,11 +94,20 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { messages } = req.body;
+  const { messages, password } = req.body;
+
+  // 비밀번호 서버 검증 (환경변수와 비교)
+  const correctPassword = process.env.ACCESS_PASSWORD;
+  if (!correctPassword || password !== correctPassword) {
+    return res.status(401).json({ error: '접속 코드가 올바르지 않습니다.' });
+  }
 
   if (!messages || !Array.isArray(messages)) {
     return res.status(400).json({ error: 'messages 배열이 필요합니다.' });
   }
+
+  // 대화 이력 최근 6턴(12개 메시지)으로 제한 — 토큰 폭증 방지
+  const recentMessages = messages.slice(-12);
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -117,7 +126,7 @@ export default async function handler(req, res) {
         model: 'claude-haiku-4-5-20251001',
         max_tokens: 1024,
         system: SYSTEM_PROMPT,
-        messages: messages,
+        messages: recentMessages,
       }),
     });
 

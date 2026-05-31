@@ -185,9 +185,89 @@
     /* ── 스크롤바 ── */
     #chat-box::-webkit-scrollbar { width: 4px; }
     #chat-box::-webkit-scrollbar-thumb { background: #c5cae9; border-radius: 4px; }
+
+    /* ── 비밀번호 화면 ── */
+    #password-screen {
+      position: fixed; inset: 0;
+      background: #f0f4ff;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 999;
+    }
+    .pw-card {
+      background: white;
+      border-radius: 24px;
+      padding: 40px 36px;
+      width: 100%; max-width: 360px;
+      box-shadow: 0 8px 32px rgba(67,97,238,0.12);
+      display: flex; flex-direction: column; align-items: center; gap: 20px;
+      text-align: center;
+    }
+    .pw-card .bee { font-size: 52px; }
+    .pw-card h2 { font-size: 22px; font-weight: 700; color: #1a1a2e; }
+    .pw-card p  { font-size: 14px; color: #666; line-height: 1.6; }
+    .pw-input-wrap {
+      width: 100%;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    #pw-input {
+      width: 100%;
+      padding: 13px 16px;
+      border: 2px solid #e0e4f7;
+      border-radius: 12px;
+      font-size: 16px;
+      outline: none;
+      text-align: center;
+      letter-spacing: 2px;
+      transition: border-color 0.2s;
+    }
+    #pw-input:focus { border-color: #4361ee; }
+    #pw-input.error { border-color: #e63946; animation: shake 0.3s; }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+    #pw-error {
+      font-size: 13px; color: #e63946;
+      min-height: 18px;
+    }
+    #pw-submit {
+      width: 100%;
+      padding: 13px;
+      background: #4361ee;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    #pw-submit:hover  { background: #3451d1; }
+    #pw-submit:active { transform: scale(0.97); }
   </style>
 </head>
 <body>
+
+<!-- 비밀번호 화면 -->
+<div id="password-screen">
+  <div class="pw-card">
+    <div class="bee">🐝</div>
+    <h2>어뻐비</h2>
+    <p>영어 작문 코치 어뻐비에 오신 걸 환영해요!<br>선생님께 받은 접속 코드를 입력해주세요.</p>
+    <div class="pw-input-wrap">
+      <input
+        type="password"
+        id="pw-input"
+        placeholder="접속 코드 입력"
+        onkeydown="if(event.key==='Enter') checkPassword()"
+        autocomplete="off"
+      />
+      <div id="pw-error"></div>
+      <button id="pw-submit" onclick="checkPassword()">입장하기</button>
+    </div>
+  </div>
+</div>
 
 <header>
   <div class="header-avatar">🐝</div>
@@ -224,14 +304,46 @@
 </div>
 
 <script>
+  // ── 비밀번호 (서버에서 검증 — 소스코드에 저장 안 함) ──
+  let enteredPassword = '';
+
+  async function checkPassword() {
+    const input = document.getElementById('pw-input');
+    const error = document.getElementById('pw-error');
+    const btn = document.getElementById('pw-submit');
+    const pw = input.value.trim();
+    if (!pw) return;
+
+    // 서버에 테스트 요청으로 비밀번호 검증
+    btn.disabled = true;
+    btn.textContent = '확인 중...';
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'ping' }], password: pw }),
+      });
+      if (res.status === 401) {
+        error.textContent = '접속 코드가 맞지 않아요. 다시 확인해주세요!';
+        input.classList.add('error');
+        input.value = '';
+        setTimeout(() => input.classList.remove('error'), 400);
+      } else {
+        enteredPassword = pw;
+        document.getElementById('password-screen').style.display = 'none';
+        appendBotMessage('안녕! 나는 영어 작문 코치 어뻐비야 🐝\n영어 문장을 가져오면 같이 살펴볼게. 어떤 문장이 있어?');
+      }
+    } catch {
+      error.textContent = '네트워크 오류가 발생했어요. 다시 시도해주세요.';
+    }
+    btn.disabled = false;
+    btn.textContent = '입장하기';
+  }
+  // ───────────────────────────────────────────────
+
   // 대화 기록 (API에 그대로 전달)
   let messages = [];
   let isLoading = false;
-
-  // 페이지 로드 시 인사
-  window.addEventListener('DOMContentLoaded', () => {
-    appendBotMessage('안녕! 나는 영어 작문 코치 어뻐비야 🐝\n영어 문장을 가져오면 같이 살펴볼게. 어떤 문장이 있어?');
-  });
 
   function autoResize(el) {
     el.style.height = 'auto';
@@ -321,7 +433,7 @@
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages }),
+        body: JSON.stringify({ messages, password: enteredPassword }),
       });
 
       const data = await res.json();
